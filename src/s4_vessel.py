@@ -62,8 +62,12 @@ def jonswap(w, Hs=cm.Hs, Tp=cm.Tp):
 
 
 def pendulum(L, zeta_p=None):
+    """Mass, stiffness and damping coefficient of the pendulum of the load.  zeta_p: damping
+    ratio, or a pair (x, y) of damping ratios along the vessel axes (an array c_p is returned)."""
     from s5_dynamics import ZETA_P
     zeta_p = ZETA_P if zeta_p is None else zeta_p
+    if np.ndim(zeta_p):
+        zeta_p = np.asarray(zeta_p, float)
     mL = cm.m_p + cm.m_hb
     lp = L + cm.Z_CG_BELOW_BLOCK
     return mL, mL * cm.g / lp, 2 * zeta_p * mL * np.sqrt(cm.g / lp)
@@ -130,12 +134,20 @@ def coupled_rao(bem, L, zeta_p=None, rigid=False, r_tip=R_TIP):
                 rao[i, j] = np.linalg.solve(H, Fex[i, j])
                 xL[i, j] = Jh @ rao[i, j]
             continue
-        Kc = Kp - 1j * w * cp
         H = np.zeros((8, 8), complex)
-        H[:6, :6] = Hv - w ** 2 * mL * Jv.T @ Jv + Kc * Jh.T @ Jh
-        H[:6, 6:] = -Kc * Jh.T
-        H[6:, :6] = -Kc * Jh
-        H[6:, 6:] = (Kc - w ** 2 * mL) * np.eye(2)
+        if np.ndim(cp) == 0:
+            Kc = Kp - 1j * w * cp
+            H[:6, :6] = Hv - w ** 2 * mL * Jv.T @ Jv + Kc * Jh.T @ Jh
+            H[:6, 6:] = -Kc * Jh.T
+            H[6:, :6] = -Kc * Jh
+            H[6:, 6:] = (Kc - w ** 2 * mL) * np.eye(2)
+        else:
+            # different pendulum damping along the vessel axes (x, y)
+            Kd = np.diag(Kp - 1j * w * cp)
+            H[:6, :6] = Hv - w ** 2 * mL * Jv.T @ Jv + Jh.T @ Kd @ Jh
+            H[:6, 6:] = -Jh.T @ Kd
+            H[6:, :6] = -Kd @ Jh
+            H[6:, 6:] = Kd - w ** 2 * mL * np.eye(2)
         for j in range(nh):
             x = np.linalg.solve(H, np.r_[Fex[i, j], 0.0, 0.0])
             rao[i, j], xL[i, j] = x[:6], x[6:]

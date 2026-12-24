@@ -10,6 +10,11 @@ Section 5.2: operability of the open-loop yaw at mating.
     turbulence intensity.
 (4) Aerodynamic damping of the sharp-edged box halved and doubled.
 (5) Reduced frequency k = pi f L_n / U of the yaw mode.
+(6) Slow heading variations of the vessel (e.g. dynamic positioning), transmitted through
+    the falls (path (a) of Section 5.3): yaw caused by them alone (spectral, open and
+    closed loop), spectral tolerance speed, and exceedance probability in the time domain.
+(7) Reduced frequency at the tolerance speeds, and the tolerance speed with an
+    attached-flow admittance of the gust forcing (sensitivity).
 """
 import json
 import time
@@ -19,8 +24,10 @@ import common as cm
 import s5_dynamics as d
 from aero_models import Munk, U_div, ref_slope
 from s3_statics import z_payload
+from s6b_tuggers import KI
 
 TOLS = (0.5, 1.0, 2.0)
+HEADING_FC = 0.02      # Hz, corner frequency of the heading variations in the time domain
 WINDOW = 1200.0
 N_WIN = 20
 
@@ -40,6 +47,19 @@ def crossing(U, P, level):
     if i == 0:
         return float(U[0])
     return float(np.interp(level, [P[i - 1], P[i]], [U[i - 1], U[i]]))
+
+
+def first_crossing(fun, Ug, level=1.0):
+    """First up-crossing of `level` by fun(U) on the grid Ug (linear interpolation)."""
+    prev = None
+    for i, U in enumerate(Ug):
+        y = fun(U)
+        if not np.isfinite(y):
+            return None
+        if y >= level:
+            return float(Ug[0]) if i == 0 else float(np.interp(level, [prev, y], [Ug[i - 1], U]))
+        prev = y
+    return None
 
 
 def run(seeds=range(10)):
@@ -182,6 +202,67 @@ def run(seeds=range(10)):
                                             k_softened=float(np.pi * f_eff * cm.L_n / U))
     out["reduced_frequency"] = rf
     print("reduced frequency", json.dumps(rf, indent=0))
+
+    # (6) slow heading variations of the vessel ------------------------------------------
+    hn = {}
+    for mn, m in models.items():
+        Ut = ex[f"{mn}|TI=0.06"]["U_tol"]["P|1.0|10%"]
+        for U in (Ut, 8.0):
+            for sh in (0.02, 0.05, 0.1):
+                for fc in (0.01, 0.02, 0.05):
+                    a = d.spectral(L, m, 0.01, U, 0.0, z, heading=(sh, fc))
+                    hn[f"sigma_psi|{mn}|U={U:.2f}|sigma_h={sh}|fc={fc}"] = float(np.degrees(a["sigma"]))
+        for tag, ki in (("PD", 0.0), ("PID", KI)):
+            for fc in (0.01, 0.02, 0.05):
+                a = d.spectral(L, m, 0.01, 12.0, 0.0, z, control=True, ki=ki, heading=(0.1, fc))
+                hn[f"sigma_psi_closed|{mn}|U=12|sigma_h=0.1|fc={fc}|{tag}"] = float(np.degrees(a["sigma"]))
+        Ug_h = np.arange(0.25, 30.01, 0.25)
+        for sh in np.round(np.arange(0.0, 0.1001, 0.005), 3):
+            for fc in (0.01, 0.02, 0.05):
+                hn[f"U_tol_spectral|{mn}|sigma_h={sh:g}|fc={fc}"] = first_crossing(
+                    lambda U: np.degrees(d.spectral(L, m, 0.01, U, 0.06, z, heading=(sh, fc) if sh else None)
+                                         ["expected_max"]), Ug_h)
+    for mn, m in models.items():
+        for sh in (0.02, 0.05):
+            Us = np.arange(1.5, 7.01, 0.5) if mn == "munk" else np.arange(2.0, 8.01, 0.5)
+            Pm, Ph = [], []
+            for U in Us:
+                st = d.simulate(L, m, 0.01, U, 0.06, z, seeds, record=WINDOW * N_WIN, windows=WINDOW,
+                                heading_noise=(sh, HEADING_FC))
+                pm, ph = prob(st, 1.0)
+                Pm.append(pm); Ph.append(ph)
+            Pm, Ph = np.array(Pm), np.array(Ph)
+            hn[f"td|{mn}|sigma_h={sh}|fc={HEADING_FC}"] = dict(
+                U=Us.tolist(), P=Pm.tolist(), hw=Ph.tolist(), U_tol=crossing(Us, Pm, 0.10),
+                U_tol_range=[crossing(Us, Pm + Ph, 0.10), crossing(Us, np.maximum(Pm - Ph, 0), 0.10)])
+            print("heading noise", mn, sh, hn[f"td|{mn}|sigma_h={sh}|fc={HEADING_FC}"]["U_tol"],
+                  round(time.time() - t0))
+    out["heading_noise"] = hn
+
+    # (7) reduced frequency at the tolerance speeds; attached-flow gust admittance ----------
+    s = cm.suspension(L)
+    kr = {}
+    for key, row in ex.items():
+        Ut = row["U_tol"]["P|1.0|10%"]
+        kr[f"zeta=0.01|{key}"] = dict(U_tol=Ut, k_red=float(np.pi * s.f_psi * cm.L_n / Ut))
+    for key, row in zt.items():
+        kr[key] = dict(U_tol=row["U_tol"], k_red=float(np.pi * s.f_psi * cm.L_n / row["U_tol"]))
+    adm = {"k_red_at_U_tol": kr}
+    for mn, m in models.items():
+        for zeta in (0.002, 0.01, 0.05):
+            for TI in cm.TI_values:
+                lim = {}
+                for tag, admit in (("quasi_steady", None), ("liepmann", "liepmann")):
+                    lim[tag] = first_crossing(
+                        lambda U: np.degrees(d.spectral(L, m, zeta, U, TI, z, admittance=admit)["expected_max"]),
+                        Ug)
+                adm[f"U_tol_spectral|{mn}|zeta={zeta}|TI={TI}"] = lim
+        for U in (4.0, 8.0, 12.0):
+            a = d.spectral(L, m, 0.01, U, 0.06, z)
+            b = d.spectral(L, m, 0.01, U, 0.06, z, admittance="liepmann")
+            adm[f"sigma_ratio|{mn}|U={U}"] = float(b["sigma"] / a["sigma"])
+    out["admittance"] = adm
+    print("admittance", json.dumps({k: v for k, v in adm.items() if k != "k_red_at_U_tol"}, indent=0))
     out["wall_s"] = time.time() - t0
     with open(f"{cm.RES}/s5c_operability.json", "w") as fh:
         json.dump(out, fh, indent=1)

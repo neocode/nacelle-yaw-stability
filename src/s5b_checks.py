@@ -1,7 +1,8 @@
 """Supplementary checks for Sections 5 and 7:
 (1) time-step convergence with ONE wind realisation (generated at the finest step);
 (2) attribution of the vessel effect on yaw to its three coupling paths;
-(3) parametric excitation by swell at twice the yaw frequency (time domain)."""
+(3) parametric excitation by swell at twice the yaw frequency (time domain), with a
+    JONSWAP peak factor of 3.3 and, for the lowest damping, a narrow-banded swell (10)."""
 import json
 import numpy as np
 import common as cm
@@ -65,6 +66,15 @@ for U in (8.0,):
                     T_swell=float(Tsw), none=d.summarize(base, "std"),
                     heave_only=d.summarize(heave, "std"),
                     max_abs_heave=d.summarize(heave, "max_abs"))
+# narrow-banded swell (JONSWAP peak factor 10), lowest structural damping
+for Hs in (1.0, 2.0):
+    for hd in (120.0, 150.0):
+        base = d.simulate(L, m, 0.002, U, 0.06, z, range(10))
+        heave = d.simulate(L, m, 0.002, U, 0.06, z, range(10), vessel=True, heading=hd,
+                           Hs=Hs, Tp=Tsw, only="heave", gamma=10.0)
+        par[f"zeta=0.002|Hs={Hs}|hd={hd}|gamma=10"] = dict(
+            T_swell=float(Tsw), none=d.summarize(base, "std"), heave_only=d.summarize(heave, "std"),
+            max_abs_heave=d.summarize(heave, "max_abs"), diff_pct=d.paired(base, heave))
 out["parametric_swell"] = par
 print(json.dumps(par, indent=0))
 

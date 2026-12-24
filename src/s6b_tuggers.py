@@ -212,17 +212,24 @@ def run(seeds=range(10)):
     sw = {}
     L = cm.L_mating
     z = z_payload(L)
+    # isotropic damping (both directions) and damping of the transverse sway only (across the
+    # payload axis, the direction in which the tension sum of the two lines acts)
     for mn, m in models.items():
         base = d.simulate(L, m, 0.01, 8.0, 0.06, z, seeds)
-        for zp in (0.02, 0.1, 0.2):
+        for zp in (0.02, 0.1, 0.2, (0.02, 0.1), (0.02, 0.2)):
             for hd in (90.0, 120.0):
                 st = d.simulate(L, m, 0.01, 8.0, 0.06, z, seeds, vessel=True, heading=hd, Hs=2.0, Tp=18.6,
                                 zeta_p=zp)
                 mL = cm.m_p + cm.m_hb
-                c_p = 2 * zp * mL * np.sqrt(cm.g / (L + cm.Z_CG_BELOW_BLOCK))
-                sw[f"{mn}|zeta_p={zp}|hd={hd}"] = dict(
-                    diff_pct=d.paired(base, st), sway_rel=d.summarize(st, "sway_rel_std"),
-                    damping_force_std_kN=float(c_p * np.mean([x["sway_rel_vel_std"] for x in st]) / 1e3))
+                cfac = 2 * mL * np.sqrt(cm.g / (L + cm.Z_CG_BELOW_BLOCK))
+                if np.ndim(zp) == 0:
+                    key = f"{mn}|zeta_p={zp}|hd={hd}"
+                    force = cfac * zp * np.mean([x["sway_rel_vel_std"] for x in st])
+                else:
+                    key = f"{mn}|zeta_p={zp[0]},{zp[1]}|hd={hd}"
+                    force = cfac * zp[1] * np.mean([x["sway_rel_vel_y_std"] for x in st])
+                sw[key] = dict(diff_pct=d.paired(base, st), sway_rel=d.summarize(st, "sway_rel_std"),
+                               damping_force_std_kN=float(force / 1e3))
     out["swell_damped_sway"] = sw
     print("swell damped sway", {k: (round(v["diff_pct"][0]), round(v["sway_rel"][0], 2),
                                    round(v["damping_force_std_kN"])) for k, v in sw.items()})

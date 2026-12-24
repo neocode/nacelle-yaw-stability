@@ -6,7 +6,7 @@ Variants (s4_vessel.apply_variant): roll radius of gyration x0.8-1.2, centre of 
 +-2 m, viscous roll damping 2.5 % and 10 %, crane amidships; pendulum damping
 0.002 and 0.05.  For each: one-way roll period, coupled mode periods, and the change of
 sigma_psi at 8 m/s in a swell (Hs = 2 m, beam and 120 deg seas) with the peak period
-of the baseline coupled mode (18.6 s) and of the variant's own coupled mode.
+of the baseline coupled mode (18.6 s) and of the variant's own coupled mode (rounded to 0.1 s).
 """
 import json
 import time
@@ -52,7 +52,7 @@ def run(seeds=range(10)):
         bem, r_tip = v.apply_variant(bem0, var)
         md = v.coupled_modes(bem, L, r_tip)
         roll_modes = sorted([x for x in md if x["roll"] > 0.1], key=lambda x: -x["T"])
-        T1 = roll_modes[0]["T"]
+        T1 = round(roll_modes[0]["T"], 1)        # swell peak period: coupled period to 0.1 s
         if name == "baseline":
             T_base = T1
         row = dict(T_roll_one_way=roll_period(bem), T_coupled=[x["T"] for x in roll_modes],

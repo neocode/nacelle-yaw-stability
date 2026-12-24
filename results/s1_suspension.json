@@ -1339,6 +1339,7 @@
   "psi_formula_deg": 8.09071197731215,
   "psi_3d_deg": 8.09070905877258,
   "psi_published": "8 deg 10 min",
+  "sin_psi_published": 0.141,
   "L_cab": 213.15789473684208,
   "L_cab_published": 213.0
  },
@@ -1347,19 +1348,22 @@
    "k_psi": 1080559.4538394543,
    "upper_solid_LeqL": 0.22187924387481686,
    "realistic_confined": 0.033281886581222525,
-   "realistic_spread": 0.0027734905484352104
+   "realistic_fast_line": 0.014584197490648073,
+   "L_fast": 200.0
   },
   "100": {
    "k_psi": 142681.75970427168,
    "upper_solid_LeqL": 0.21844406012344472,
    "realistic_confined": 0.032766609018516704,
-   "realistic_spread": 0.0027305507515430587
+   "realistic_fast_line": 0.028085664873014317,
+   "L_fast": 200.0
   },
   "150": {
    "k_psi": 95967.54505386029,
    "upper_solid_LeqL": 0.21651752425167117,
    "realistic_confined": 0.03247762863775067,
-   "realistic_spread": 0.0027064690531458896
+   "realistic_fast_line": 0.029229865773975607,
+   "L_fast": 200.0
   }
  },
  "along_lift": {
@@ -1516,9 +1520,9 @@
   "axle_eta096": 1.2741978320989584
  },
  "reeving_bias": {
-  "single_rope_deg": 5.305248285266427,
+  "single_rope_deg": 5.282650687293954,
   "mirrored_two_ropes_deg": 1.633776643874928e-16,
-  "closed_form_deg": 5.305248285266429
+  "closed_form_deg": 5.282650687293955
  },
  "reeving_3d": {
   "13": {

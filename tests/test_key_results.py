@@ -47,14 +47,14 @@ def test_suspension_properties_at_mating():
 
 
 def test_reeving_bias():
-    """One continuous rope on parallel axles: rows lean by +-p/2, twist sin(psi) = D p /(4 r_eq^2);
+    """One continuous rope on parallel axles: rows lean by +-p/2, twist tan(psi) = D p /(4 r_eq^2);
     mirrored reeving with two ropes: no bias."""
     b = cm.fall_positions()
     a1 = b.copy()
     a1[b[:, 0] > 0, 1] += cm.p_sheave / 2
     a1[b[:, 0] < 0, 1] -= cm.p_sheave / 2
     bias = np.mean(b[:, 0] * a1[:, 1] - b[:, 1] * a1[:, 0]) / cm.r_eq2(a1, b)
-    assert np.degrees(np.arcsin(bias)) == pytest.approx(5.31, abs=0.01)
+    assert np.degrees(np.arctan(bias)) == pytest.approx(5.28, abs=0.01)
     a2 = b.copy()
     a2[:, 1] += np.where((b[:, 0] > 0) == (b[:, 1] > 0), 1.0, -1.0) * cm.p_sheave / 2
     assert abs(np.mean(b[:, 0] * a2[:, 1] - b[:, 1] * a2[:, 0])) < 1e-12
@@ -164,6 +164,57 @@ def test_coupled_vessel_pendulum_limits():
     assert np.allclose(tip2, np.einsum("ij,fhj->fhi", J_TIP, rao2))
 
 
+def test_pendulum_damping_pair_equals_scalar():
+    """Direction-dependent pendulum damping: an equal (x, y) pair reproduces the scalar case."""
+    from s4_vessel import coupled_rao
+    rng = np.random.default_rng(2)
+    om = np.array([0.2, 0.34, 0.6])
+    M = np.diag([1e8, 1e8, 1e8, 4e10, 5e11, 5e11])
+    C = np.diag([0.0, 0.0, 3e7, 1.3e10, 6e11, 0.0])
+    Kh = np.diag([1.8e5, 1.8e5, 0.0, 0.0, 0.0, 9e8])
+    bem = dict(omega=om, M=M, A=np.zeros((3, 6, 6)), B=np.zeros((3, 6, 6)), Bext=np.diag([0, 0, 0, 1e9, 0, 0]),
+               C=C, Kh=Kh, Fex=rng.normal(size=(3, 1, 6)) * 1e6 + 0j)
+    r1, t1, x1 = coupled_rao(bem, cm.L_mating, 0.05)
+    r2, t2, x2 = coupled_rao(bem, cm.L_mating, (0.05, 0.05))
+    assert np.allclose(r1, r2, rtol=1e-10, atol=1e-14) and np.allclose(x1, x2, rtol=1e-10, atol=1e-14)
+    r3, _, _ = coupled_rao(bem, cm.L_mating, (0.3, 0.05))
+    assert not np.allclose(r1, r3)
+
+
+def test_gust_gradient_moment_sign():
+    """Strip theory with frozen turbulence: a lateral gust v(t - x/U) reaches the upwind end
+    (x < 0) first; integrating the local side forces over the payload length gives the
+    moment -c_a dv/dt / U, which the time-domain model applies as -c_a dtheta_w/dt."""
+    import s5_dynamics as d
+    U, V, w = 8.0, 1.0, 0.02
+    q = 0.5 * cm.rho_air * U ** 2
+    x = np.linspace(-cm.L_n / 2, cm.L_n / 2, 4001)
+    v = V * np.sin(w * (0.0 - x / U))                  # gust at t = 0 along the payload
+    beta_loc = -v / U                                  # local incidence (payload at rest, psi = 0)
+    M_strip = -q * cm.H_n * d.CYB * np.trapezoid(x * beta_loc, x)
+    c_a = cm.rho_air * U * cm.H_n * cm.L_n ** 3 * d.CYB / 24.0
+    vdot = V * w                                       # dv/dt at x = 0, t = 0
+    assert M_strip == pytest.approx(-c_a * vdot / U, rel=1e-3)
+    P = d.params_vector(cm.L_mating, d.box_model(), 0.01, U)
+    q0 = np.zeros(10)
+    q1 = q0.copy()
+    q1[7] = vdot / U                                   # dtheta_w/dt
+    s0 = np.zeros(7)
+    dM = (d._rhs(s0, U, q1, P)[1] - d._rhs(s0, U, q0, P)[1]) * cm.I_zz
+    assert dM == pytest.approx(-P[3] * vdot / U, rel=1e-9)
+    assert P[3] == pytest.approx(c_a, rel=1e-12)
+
+
+def test_heading_series_variance():
+    """Slow heading variations: the synthesised series has the prescribed standard deviation,
+    and the spectrum integrates to its variance."""
+    import s5_dynamics as d
+    h, dh = d.heading_series(0, 7200.0, 0.05, 0.05, 0.02)
+    assert np.degrees(h.std()) == pytest.approx(0.05, rel=1e-6)
+    f = np.logspace(-6, 3, 200001)
+    assert np.trapezoid(d.heading_spectrum(f, 0.05, 0.02), f) == pytest.approx(np.radians(0.05) ** 2, rel=1e-3)
+
+
 # ---------------------------------------------------------------- Section 6
 @pytest.mark.parametrize("kp", [0.0, 2e5, 2e6])
 def test_closed_loop_threshold_independent_of_damping(kp):
@@ -235,7 +286,12 @@ def test_stored_results_match_paper():
     assert ia["theta=20|TI=0.06|PID"]["U_tol_spectral"] == pytest.approx(17.2, abs=0.1)
     vs = _load("s4b_vessel_sensitivity.json")
     assert vs["baseline"]["T_coupled"][0] == pytest.approx(18.55, abs=0.05)
-    assert vs["baseline"]["Tp=base|hd=90.0|munk"]["diff_pct"][0] == pytest.approx(52, abs=1)
+    assert vs["baseline"]["Tp=base|hd=90.0|munk"]["diff_pct"][0] == pytest.approx(53, abs=1)
+    sw = _load("s5d_swell.json")
+    assert sw["decomposition"]["munk|hd=90.0"]["cross_share"] == pytest.approx(1.0, abs=0.05)
+    assert sw["decomposition"]["munk|hd=120.0"]["interaction_share"] > 0.7
+    hn = _load("s5c_operability.json")["heading_noise"]
+    assert hn["td|munk|sigma_h=0.05|fc=0.02"]["U_tol"] == pytest.approx(1.8, abs=0.05)
     tl = _load("s6b_tuggers.json")["two_lines"]["mating|munk|U=12.0"]
     assert tl["lines"]["std"][0] == pytest.approx(tl["ideal"]["std"][0], rel=0.005)
     assert tl["lines"]["T_min_kN"] > 5.0

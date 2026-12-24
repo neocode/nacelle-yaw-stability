@@ -197,12 +197,18 @@ def run():
     psi_num = np.degrees(brentq(lambda p: eq2.solve(p)[1] * -1 * -1 - Mr if False else
                                 (-eq2.solve(p)[1]) - Mr, 1e-4, np.radians(80)))
     out["bridon"] = dict(psi_formula_deg=psi_b, psi_3d_deg=float(psi_num),
-                         psi_published="8 deg 10 min", L_cab=Lcab, L_cab_published=213.0)
+                         psi_published="8 deg 10 min", sin_psi_published=0.141,
+                         L_cab=Lcab, L_cab_published=213.0)
 
     # ---------------- (5) elastic torsional stiffness of the ropes (bound)
+    # A block rotation psi twists every fall by psi in the same sense in the rope's own frame,
+    # so the twist cannot be redistributed between the falls over the sheaves; it can only
+    # leave through the fast line (length L_FAST, ASSUMED), which reduces the stiffness by
+    # n L / (n L + L_FAST) if the rope can rotate freely over the sheaves.
     G = 79.3e9
     J = np.pi * cm.d_rope ** 4 / 32
     GJ_solid = G * J
+    L_FAST = 200.0
     res5 = {}
     for L in (cm.L_mating, cm.L_ref, cm.L_liftoff):
         kpsi = cm.suspension(L).k_psi
@@ -210,7 +216,8 @@ def run():
             k_psi=kpsi,
             upper_solid_LeqL=n * GJ_solid / L / kpsi,               # solid steel, twist confined to falls
             realistic_confined=n * 0.15 * GJ_solid / L / kpsi,       # G_eff ~ 0.15 G
-            realistic_spread=0.15 * GJ_solid / (L) / kpsi)           # twist spreads over n L of rope
+            realistic_fast_line=n * 0.15 * GJ_solid / L / kpsi * n * L / (n * L + L_FAST),
+            L_fast=L_FAST)
     out["elastic_bound"] = res5
 
     # ---------------- along the lift: k, f, T, psi0
@@ -239,10 +246,11 @@ def run():
     for i in range(n):
         sgn = 1.0 if (b[i, 0] > 0) == (b[i, 1] > 0) else -1.0
         a2[i, 1] += sgn * cm.p_sheave / 2
-    bias = lambda a: float(np.degrees(np.arcsin(np.mean(b[:, 0] * a[:, 1] - b[:, 1] * a[:, 0])
+    # equilibrium of Eq. (3): the bias term varies as cos(psi), so tan(psi) = sum w (b x a)_z / r_eq^2
+    bias = lambda a: float(np.degrees(np.arctan(np.mean(b[:, 0] * a[:, 1] - b[:, 1] * a[:, 0])
                                                 / cm.r_eq2(a, b))))
     out["reeving_bias"] = dict(single_rope_deg=bias(a1), mirrored_two_ropes_deg=bias(a2),
-                               closed_form_deg=float(np.degrees(np.arcsin(
+                               closed_form_deg=float(np.degrees(np.arctan(
                                    cm.D_sheave * cm.p_sheave / 4 / cm.r_eq2()))))
     # three-dimensional check of both reevings (fall ends a_i != b_i): one continuous rope,
     # and two ropes over the two halves of the sheaves (mirror-symmetric leans)

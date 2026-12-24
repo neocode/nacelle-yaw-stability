@@ -2,12 +2,14 @@
 Section 5: dynamic yaw response under turbulent wind and vessel motion.
 
 Reduced-order model (3 DOF): payload yaw psi + horizontal pendulum motion (x, y)
-    I psi''  = -k_psi (1 + a_z/g) sin(psi - psi_v) - c_s (psi' - psi_v') - c_a psi'
+    I psi''  = -k_psi (1 + a_z/g) sin(psi - psi_v) - c_s (psi' - psi_v') - c_a (psi' + theta_w')
                + q_rel A_s L c(psi - theta_rel) + M_r + M_t
-    m x''    = -(W (1 + a_z/g)/l_p) (x - x_t) + F_drag,x     (same for y)
-with relative wind (U + u - x', v - y'), theta_rel its direction, a_z the
-boom-tip vertical acceleration, (x_t, y_t) the boom-tip horizontal motion and
-psi_v the vessel (upper block) yaw.
+    m x''    = -(W (1 + a_z/g)/l_p) (x - x_t) - c_p (x' - x_t') + F_drag,x     (same for y)
+with relative wind (U + u - x', v - y'), theta_rel its direction, theta_w = v/U the
+wind direction, a_z the boom-tip vertical acceleration, (x_t, y_t) the boom-tip
+horizontal motion and psi_v the vessel (upper block) yaw.  x points along the mean
+wind; -c_a theta_w' is the gust-gradient moment of strip theory with frozen turbulence
+(a lateral gust reaches the upwind end of the payload first).
 
 Frequency-domain counterpart (linearised about the mean equilibrium) gives the
 response spectrum, used both as the prediction and as a verification of the
@@ -75,12 +77,13 @@ _C = {}
 
 
 def vessel_inputs(seed, T, dt, heading_deg=150.0, Hs=cm.Hs, Tp=cm.Tp, coupled_L=None, zeta_p=None,
-                  variant=None):
+                  variant=None, gamma=None):
     """Boom-tip horizontal motion and velocity, vertical acceleration and vessel
-    yaw [rad] from the BEM RAOs and a JONSWAP sea (random phases).
+    yaw [rad] from the BEM RAOs and a JONSWAP sea (random phases), in vessel axes.
     coupled_L: fall length of the two-way coupled vessel-pendulum solution, evaluated
-    with the pendulum damping zeta_p directly on the synthesis frequencies
-    (None: one-way RAOs of the vessel alone)."""
+    with the pendulum damping zeta_p (scalar or (x, y) pair) directly on the synthesis
+    frequencies (None: one-way RAOs of the vessel alone).  gamma: JONSWAP peak factor."""
+    gJ = cm.gamma_J if gamma is None else gamma
     if not _V:
         with open(f"{cm.RES}/s4_vessel.json") as fh:
             _V.update(json.load(fh))
@@ -110,8 +113,8 @@ def vessel_inputs(seed, T, dt, heading_deg=150.0, Hs=cm.Hs, Tp=cm.Tp, coupled_L=
         rao, tip = _C[key]
     wp = 2 * np.pi / Tp
     sig = np.where(wa <= wp, 0.07, 0.09)
-    S = ((1 - 0.287 * np.log(cm.gamma_J)) * (5 / 16) * Hs ** 2 * wp ** 4 / wa ** 5
-         * np.exp(-1.25 * (wp / wa) ** 4) * cm.gamma_J ** np.exp(-0.5 * ((wa - wp) / (sig * wp)) ** 2))
+    S = ((1 - 0.287 * np.log(gJ)) * (5 / 16) * Hs ** 2 * wp ** 4 / wa ** 5
+         * np.exp(-1.25 * (wp / wa) ** 4) * gJ ** np.exp(-0.5 * ((wa - wp) / (sig * wp)) ** 2))
     S = np.where(act, S, 0.0)
     a = np.sqrt(2 * S * dw)
     ph = rng.uniform(0, 2 * np.pi, len(w))
@@ -128,6 +131,31 @@ def vessel_inputs(seed, T, dt, heading_deg=150.0, Hs=cm.Hs, Tp=cm.Tp, coupled_L=
     psv = synth(rao[:, 5])
     dpsv = synth(1j * w * rao[:, 5])
     return xt, yt, azt, psv, dpsv, dxt, dyt
+
+
+def heading_spectrum(f, sigma_deg, fc):
+    """One-sided low-pass (first-order) spectrum of slow heading variations of the vessel,
+    e.g. of a dynamic-positioning system, with standard deviation sigma_deg and corner
+    frequency fc [rad^2/Hz]."""
+    s2 = np.radians(sigma_deg) ** 2
+    return 2 * s2 / (np.pi * fc) / (1 + (np.asarray(f) / fc) ** 2)
+
+
+def heading_series(seed, T, dt, sigma_deg, fc):
+    """Time series of slow heading variations (heading_spectrum, random phases) and their
+    rate [rad, rad/s]; the variance is matched on the synthesis grid."""
+    rng = np.random.default_rng(20_000 + seed)
+    n = int(round(T / dt))
+    f = np.fft.rfftfreq(n, dt)
+    df = f[1]
+    S = np.zeros_like(f)
+    S[1:] = heading_spectrum(f[1:], sigma_deg, fc)
+    S[-1] = 0.0
+    S *= np.radians(sigma_deg) ** 2 / np.sum(S * df)
+    a = np.sqrt(2 * S * df)
+    ph = rng.uniform(0, 2 * np.pi, len(f))
+    Z = a * np.exp(1j * ph) * n / 2
+    return np.fft.irfft(Z, n), np.fft.irfft(1j * 2 * np.pi * f * Z, n)
 
 
 # --------------------------------------------------------------- integrator
@@ -150,8 +178,8 @@ NP = TUG + 6   # length of the parameter vector
 @njit(cache=True)
 def _rhs(s, U, q, P):
     # q (inputs): [u, v, xt, yt, azt, psv, dpsv, dth, dxt, dyt]
-    # P: [k, I, c_s, c_a, Mr, m, W, lp, rhoAsL_half, CDA_half_rho, kind, ki, -, cyx, K_ref,
-    #     kp, kd, Mt_max, psi_ref, ctrl, c_pend, side_half_rho, theta0, a_1..a_NF, tugger lines]
+    # P: [k, I, c_s, c_a, Mr, m, W, lp, rhoAsL_half, CDA_half_rho, kind, ki, c_pend_y, cyx, K_ref,
+    #     kp, kd, Mt_max, psi_ref, ctrl, c_pend_x, side_half_rho, theta0, a_1..a_NF, tugger lines]
     # state s: [psi, psi', x, x', y, y', integral of (psi - psi_ref)]
     psi, dpsi, x, dx, y, dy, ipsi = s[0], s[1], s[2], s[3], s[4], s[5], s[6]
     u, v, xt, yt, azt, psv, dpsv, dth, dxt, dyt = q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9]
@@ -196,14 +224,14 @@ def _rhs(s, U, q, P):
             Mt = P[17]
         elif Mt < -P[17]:
             Mt = -P[17]
-    # aerodynamic damping acts on the rotation rate relative to the rotating wind
-    # direction (strip theory with frozen turbulence: includes the gust-gradient moment)
-    ddpsi = (-k * fac * np.sin(psi - psv) - P[2] * (dpsi - dpsv) + P[3] * (dth - dpsi)
+    # aerodynamic yaw damping and gust-gradient moment of quasi-steady strip theory with
+    # frozen turbulence: a lateral gust reaches the upwind end first, -c_a (psi' + theta_w')
+    ddpsi = (-k * fac * np.sin(psi - psv) - P[2] * (dpsi - dpsv) - P[3] * (dpsi + dth)
              + Ma + P[4] * fac + Mt) / I
     sp = np.sqrt(sp2)
     kx = P[6] * fac / P[7]
     ddx = (-kx * (x - xt) - P[20] * (dx - dxt) + P[9] * sp * ux + Fx) / P[5]
-    ddy = (-kx * (y - yt) - P[20] * (dy - dyt) + P[21] * sp * uy + Fy) / P[5]
+    ddy = (-kx * (y - yt) - P[12] * (dy - dyt) + P[21] * sp * uy + Fy) / P[5]
     out = np.empty(7)
     out[0] = dpsi; out[1] = ddpsi; out[2] = dx; out[3] = ddx; out[4] = dy; out[5] = ddy
     out[6] = psi - P[18] if (P[19] > 0.5 and P[11] > 0.0) else 0.0
@@ -254,7 +282,8 @@ def params_vector(L, model, zeta_s, U, control=False, kp=cm.k_p_nom, kd=cm.k_d_n
                   rope=True, aero_damping=True, aero_damping_munk=False, zeta_p=ZETA_P,
                   tugger=None, ki=0.0):
     """control: False, True (ideal saturated couple) or 'lines' (two tugger lines with
-    the geometry and limits of `tugger`, default TUGGER); ki: integral gain."""
+    the geometry and limits of `tugger`, default TUGGER); ki: integral gain;
+    zeta_p: pendulum damping ratio, or a pair (along-wind x, cross-wind y)."""
     s = cm.suspension(L)
     c_s = 2 * zeta_s * np.sqrt(s.k_psi * cm.I_zz)
     kind = 0 if isinstance(model, Munk) else 1
@@ -267,12 +296,14 @@ def params_vector(L, model, zeta_s, U, control=False, kp=cm.k_p_nom, kd=cm.k_d_n
     af[:len(a)] = a
     m = cm.m_p + cm.m_hb
     lp = L + Z_BLOCK_CG
-    c_p = 2 * zeta_p * m * np.sqrt(cm.g / lp)
+    zx, zy = (zeta_p, zeta_p) if np.ndim(zeta_p) == 0 else zeta_p
+    c_p = 2 * zx * m * np.sqrt(cm.g / lp)
+    c_py = 2 * zy * m * np.sqrt(cm.g / lp)
     tg = dict(TUGGER, **(tugger or {}))
     mode = 2.0 if control == "lines" else (1.0 if control else 0.0)
     return np.r_[s.k_psi, cm.I_zz, c_s, c_a, s.M_r if rope else 0.0, m, s.W_load,
                  lp, 0.5 * cm.rho_air * cm.A_side * cm.L_n,
-                 0.5 * cm.rho_air * CDA, kind, ki, 0.0, cyx, ref_slope(model),
+                 0.5 * cm.rho_air * CDA, kind, ki, c_py, cyx, ref_slope(model),
                  kp, kd, cm.M_t_max, 0.0, mode,
                  c_p, 0.5 * cm.rho_air * cm.A_side * CYB, getattr(model, "theta0", 0.0), af,
                  tg["T0"], tg["r_t"], tg["l_t"], tg["T_min"], tg["T_max"], tg["c_sway"]]
@@ -301,11 +332,16 @@ def static_equilibrium(P, U):
 # ------------------------------------------------------------ spectral model
 def spectral(L, model, zeta_s, U, TI, z, control=False, kp=cm.k_p_nom, kd=cm.k_d_nom,
              vessel=None, rope=True, f=None, aero_damping_munk=False, spectrum="kaimal",
-             ca_factor=1.0, ki=0.0):
+             ca_factor=1.0, ki=0.0, admittance=None, heading=None):
     """Linearised yaw response spectrum and its decomposition.
     spectrum: 'kaimal' (IEC) or 'froya' (DNV-RP-C205 shape, same variances);
     ca_factor scales the aerodynamic yaw damping (sensitivity); ki: integral gain of the
-    controller, which removes the mean yaw (the bias is then carried by the tugger lines)."""
+    controller, which removes the mean yaw (the bias is then carried by the tugger lines);
+    vessel: (f, S) one-sided spectrum of the vessel (upper-block) yaw [rad^2/Hz];
+    heading: (sigma_deg, fc) slow heading variations of the vessel (heading_spectrum);
+    admittance: None (quasi-steady gust forcing) or 'liepmann', the attached-flow
+    admittance 1/(1 + 2 pi k) (Liepmann's approximation of the Sears function) with the
+    reduced frequency k = pi f L_n / U applied to the gust forcing (sensitivity)."""
     P = params_vector(L, model, zeta_s, U, bool(control), kp, kd, rope, aero_damping_munk=aero_damping_munk)
     k, I, c_s, c_a = P[0], P[1], P[2], P[3] * ca_factor
     psib = 0.0 if (control and ki > 0) else static_equilibrium(P, U)
@@ -327,11 +363,16 @@ def spectral(L, model, zeta_s, U, TI, z, control=False, kp=cm.k_p_nom, kd=cm.k_d
     else:
         Su = kaimal(f, TI * U, 8.1 * lam, U)
         Sv = kaimal(f, cm.r_sigma_v * TI * U, 2.7 * lam, U)
-    # forcing: lateral gust rotates the flow by v/U -> (-Ka + i w c_a) v/U (the second
+    # forcing: lateral gust rotates the flow by v/U -> (-Ka - i w c_a) v/U (the second
     # term is the gust-gradient moment of strip theory); along-wind gust changes q
     SF = ((Ka ** 2 + (w * c_a) ** 2) / U ** 2) * Sv + (2 * qasl * cval / U) ** 2 * Su
+    if admittance == "liepmann":
+        SF = SF / (1 + 2 * np.pi * (np.pi * f * cm.L_n / U))
     out = dict(psib=psib, keff=keff, Ka=Ka, ctot=ctot, f=f)
     Spsi = np.abs(H) ** 2 * SF
+    if heading is not None:
+        vessel = (f, heading_spectrum(f, *heading) + (np.interp(f, *vessel, left=0, right=0)
+                                                      if vessel is not None else 0.0))
     if vessel is not None:
         fv, Spv = vessel   # vessel yaw spectrum (one-sided, rad^2/Hz)
         Spsi = Spsi + np.abs(H) ** 2 * np.interp(f, fv, Spv, left=0, right=0) * (k ** 2 + (c_s * w) ** 2)
@@ -355,16 +396,26 @@ def spectral(L, model, zeta_s, U, TI, z, control=False, kp=cm.k_p_nom, kd=cm.k_d
 def simulate(L, model, zeta_s, U, TI, z, seeds, record=None, burn=600.0, dt=0.05,
              vessel=False, heading=150.0, control=False, kp=cm.k_p_nom, kd=cm.k_d_nom,
              rope=True, Hs=cm.Hs, Tp=cm.Tp, zeta_p=ZETA_P, only=None, two_way=True,
-             windows=None, tugger=None, vessel_variant=None, ki=0.0, P_override=None):
+             windows=None, tugger=None, vessel_variant=None, ki=0.0, P_override=None,
+             wind_dir=0.0, heading_noise=None, gamma=None, keep=False):
     """Time-domain runs (one record of length `record` per seed after the burn-in).
-    only: restrict the vessel input to 'yaw', 'horiz' or 'heave'.
+    only: restrict the vessel input to 'yaw', 'horiz' or 'heave', or to the horizontal
+    boom-tip motion along ('horiz_x') or across ('horiz_y') the mean wind.
     two_way: boom-tip motion from the coupled vessel-pendulum solution.
+    wind_dir: direction towards which the mean wind blows, relative to the longitudinal
+    axis of the vessel [deg] (0: along the vessel; the wave heading: wind aligned with
+    the waves); the boom-tip motion is rotated into the wind axes.
+    heading_noise: (sigma_deg, fc) slow heading variations of the vessel added to psi_v.
+    gamma: JONSWAP peak factor of the sea.  keep: also return the state history after the
+    burn-in (key 'X') and the horizontal boom-tip motion in wind axes ('tip').
     The burn-in is extended to 3/(zeta_tot w_0), so that the resonant variance of the
     yaw mode, which builds up as 1 - exp(-2 zeta w_0 t), is within 0.3 % of its
     stationary value.  The record lasts at least one hour and at least ten correlation
     times 1/(zeta_tot w_0) of the response envelope (unless `record` is given).
     windows: length [s] of the windows whose largest |psi| is returned (win_max, and
     win_max_dyn about the record mean).  control='lines': two physical tugger lines."""
+    if np.ndim(zeta_p) and wind_dir:
+        raise ValueError("an (x, y) pair of pendulum damping ratios requires wind_dir = 0")
     P = params_vector(L, model, zeta_s, U, control, kp, kd, rope, zeta_p=zeta_p, tugger=tugger, ki=ki)
     if P_override:
         for i_, v_ in P_override.items():
@@ -388,15 +439,26 @@ def simulate(L, model, zeta_s, U, TI, z, seeds, record=None, burn=600.0, dt=0.05
         if vessel:
             xt, yt, azt, psv, dpsv, dxt, dyt = vessel_inputs(sd, T, dt, heading, Hs, Tp,
                                                              L if two_way else None, zeta_p,
-                                                             vessel_variant)
+                                                             vessel_variant, gamma)
+            if wind_dir:
+                cw, sw = np.cos(np.radians(wind_dir)), np.sin(np.radians(wind_dir))
+                xt, yt = cw * xt + sw * yt, -sw * xt + cw * yt
+                dxt, dyt = cw * dxt + sw * dyt, -sw * dxt + cw * dyt
             if only == "yaw":
                 xt = yt = azt = dxt = dyt = Z
             elif only == "horiz":
                 azt = psv = dpsv = Z
+            elif only == "horiz_x":
+                azt = psv = dpsv = yt = dyt = Z
+            elif only == "horiz_y":
+                azt = psv = dpsv = xt = dxt = Z
             elif only == "heave":
                 xt = yt = psv = dpsv = dxt = dyt = Z
         else:
             xt = yt = azt = psv = dpsv = dxt = dyt = Z
+        if heading_noise:
+            hn, dhn = heading_series(sd, T, dt, *heading_noise)
+            psv, dpsv = psv + hn, dpsv + dhn
         s0 = np.array([psib if np.isfinite(psib) else 0.0, 0, 0, 0, 0, 0])
         X = integrate(s0, dt, U, u, v, xt, yt, azt, psv, dpsv, P, dth, dxt, dyt)
         i0 = int(burn / dt)
@@ -410,6 +472,8 @@ def simulate(L, model, zeta_s, U, TI, z, seeds, record=None, burn=600.0, dt=0.05
                                                       (X[i0:, 4] - yt[i0:]).std())),
                           sway_rel_vel_std=float(np.hypot((X[i0:, 3] - dxt[i0:]).std(),
                                                           (X[i0:, 5] - dyt[i0:]).std())),
+                          sway_rel_vel_x_std=float((X[i0:, 3] - dxt[i0:]).std()),
+                          sway_rel_vel_y_std=float((X[i0:, 5] - dyt[i0:]).std()),
                           sway_angle_std=float(np.degrees(np.hypot((X[i0:, 2] - xt[i0:]).std(),
                                                                    (X[i0:, 4] - yt[i0:]).std())
                                                           / (L + Z_BLOCK_CG))),
@@ -423,6 +487,9 @@ def simulate(L, model, zeta_s, U, TI, z, seeds, record=None, burn=600.0, dt=0.05
             stats[-1]["win_max_dyn"] = np.degrees(pd).tolist()
         if P[19] > 1.5:
             stats[-1].update(line_diagnostics(X[i0:], xt[i0:], yt[i0:], dyt[i0:], P, dt))
+        if keep:
+            stats[-1]["X"] = X[i0:]
+            stats[-1]["tip"] = np.column_stack([xt[i0:], yt[i0:]]) if np.ndim(xt) else None
     return stats
 
 

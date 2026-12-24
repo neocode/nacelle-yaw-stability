@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.7.0 (2026-12-25)
+
+### Fixed
+- Gust-gradient moment of the strip-theory aerodynamic damping: with frozen turbulence a lateral gust reaches the upwind end first, so the moment is -c_a (psi' + theta_w'); the sign of the theta_w' term was reversed. The spectral results are unchanged (the term is in quadrature with the main forcing); the time-domain results of the sharp-edged box change within their confidence intervals.
+- Geometric bias of a single-rope reeving: the equilibrium of the closed-form moment uses tan instead of sin (5.283 deg, as the 3D solution).
+- Bound on the elastic torsion of the ropes: the twist cannot be redistributed between the falls over the sheaves; it is relieved only through the fast line.
+
+### Added
+- `s5d_swell.py`: decomposition of the swell-induced yaw response into the transverse sway (linear) and its interaction with the longitudinal pendulum (second order), swell-period sweep, pendulum damping per direction, wind direction relative to the vessel.
+- Slow heading variations of the vessel (`heading_spectrum`, `heading_series`): yaw response, spectral and time-domain tolerance speeds, closed-loop rejection (`s5c_operability.py`); attached-flow gust admittance as a sensitivity case; reduced frequency at the tolerance speeds.
+- Simulation options: wind direction relative to the vessel, boom-tip motion along or across the wind only, pendulum damping per direction (also in the coupled vessel-pendulum solution), JONSWAP peak factor, heading variations, state history.
+- Narrow-banded swell for the parametric excitation (`s5b_checks.py`); damping of the transverse sway only in the swell case (`s6b_tuggers.py`).
+- Tests of the gust-gradient sign against strip theory, of the heading synthesis and of the direction-dependent pendulum damping.
+
+### Changed
+- Swell peak period of the vessel variants rounded to 0.1 s, as listed in the paper (`s4b_vessel_sensitivity.py`).
+- Figures: scenario labels PF/SB, font sizes of at least 7 pt, Fig. 8 with the swell-period and heading panels; graphical abstract redesigned for its display size, with the tolerance speeds read from the results.
+
 ## 2.6.0 (2026-11-28)
 
 ### Fixed

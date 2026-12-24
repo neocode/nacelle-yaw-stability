@@ -19,11 +19,12 @@ Every number, table and figure of the paper is produced by the scripts in `src/`
 | `src/aero_models.py` | 4.1 | potential-flow (Munk) moment, measured sharp-edged-box moment, Greenwell's fit; steepest slope; divergence speed | – |
 | `src/s3_statics.py` | 4.2, 4.3, 4.5, Table 3, Figs. 4, 6 | divergence speed along the lift and for the worst wind direction; wind-heading dependence; all equilibria and their stability with the complete moment balance; primary branch followed exactly in the yaw parameter | `results/s3_statics.json` |
 | `src/s3b_connection.py` | 4.4, Table 4, Fig. 5 | yaw stiffness of the hook–payload connection in series with the falls; twin-hook slings; two-mass block–payload model; tolerance speed versus connection stiffness and aerodynamic slope | `results/s3b_connection.json` |
-| `src/s4_vessel.py` | 5.3, Table 5, Fig. 8(a–c) | crane-vessel hydrodynamics (Capytaine), RAOs, boom-tip motions; two-way coupling of the vessel with the pendulum of the suspended load (coupled RAOs and natural periods); sensitivity variants | `results/s4_vessel.json`, `results/s4_bem.npz` |
-| `src/s4b_vessel_sensitivity.py` | 5.3, Table 6 | coupled modes and swell-induced yaw response for varied roll inertia, centre of gravity, roll and pendulum damping and crane position | `results/s4b_vessel_sensitivity.json` |
-| `src/s5_dynamics.py` | 5, Figs. 7(a–c), 8(d) | spectral and time-domain yaw response to turbulent wind (including the gust-gradient moment); expected largest yaw; vessel coupling; Floquet analysis of heave-induced parametric excitation; two physical tugger lines | `results/s5_dynamics.json` |
-| `src/s5b_checks.py` | 5.3, 7.2 | time-step convergence; attribution of the vessel coupling paths; swell at twice the yaw frequency and near the coupled modes | `results/s5b_checks.json` |
-| `src/s5c_operability.py` | 5.1, 5.2, Fig. 7(d) | probability of exceeding the yaw tolerance in 20-min windows (time domain); Frøya spectrum; aerodynamic-damping sensitivity; reduced frequency | `results/s5c_operability.json` |
+| `src/s4_vessel.py` | 5.3, Table 6, Fig. 8(a–c) | crane-vessel hydrodynamics (Capytaine), RAOs, boom-tip motions; two-way coupling of the vessel with the pendulum of the suspended load (coupled RAOs and natural periods, pendulum damping per direction); sensitivity variants | `results/s4_vessel.json`, `results/s4_bem.npz` |
+| `src/s4b_vessel_sensitivity.py` | 5.3, Table 7 | coupled modes and swell-induced yaw response for varied roll inertia, centre of gravity, roll and pendulum damping and crane position | `results/s4b_vessel_sensitivity.json` |
+| `src/s5_dynamics.py` | 5, Figs. 7(a–c), 8(d) | spectral and time-domain yaw response to turbulent wind (including the gust-gradient moment of strip theory); expected largest yaw; vessel coupling, wind direction relative to the vessel, slow heading variations; Floquet analysis of heave-induced parametric excitation; two physical tugger lines | `results/s5_dynamics.json` |
+| `src/s5b_checks.py` | 5.3, 7.2 | time-step convergence; attribution of the vessel coupling paths; swell at twice the yaw frequency (also narrow-banded) and near the coupled modes | `results/s5b_checks.json` |
+| `src/s5c_operability.py` | 5.1–5.3, Table 5, Figs. 7(d), 8(f) | probability of exceeding the yaw tolerance in 20-min windows (time domain); Frøya spectrum; aerodynamic-damping sensitivity; reduced frequency; attached-flow gust admittance (sensitivity); slow heading variations of the vessel (spectral and time domain) | `results/s5c_operability.json` |
+| `src/s5d_swell.py` | 5.3, Fig. 8(e) | mechanism of the swell-induced yaw response: transverse sway (linear) and its interaction with the longitudinal pendulum (second order); swell period; pendulum damping per direction; wind direction relative to the vessel | `results/s5d_swell.json` |
 | `src/s6_control.py` | 6, Fig. 9(a, b) | closed-loop divergence speed (eigenvalues), actuator lag, tugger saturation, closed-loop response | `results/s6_control.json` |
 | `src/s6b_tuggers.py` | 6.2, 6.3, Fig. 9(c) | two physical tugger lines (one-sided tension, tension and reeling rates, common-mode sway feedback); critical lag and delay margin versus the gains | `results/s6b_tuggers.json` |
 | `src/s7_verify_6dof.py` | 7.2, Fig. 10(a) | reduced yaw model vs six-degree-of-freedom rigid-body model (`src/legacy_6dof/`) | `results/s7_verify_6dof.json` |
@@ -44,7 +45,7 @@ The versions used for the paper are pinned in `requirements.txt`.
 ```
 python run_all.py            # all analyses and figures, about 45 minutes on a 24-core workstation
 python run_all.py --figures  # figures only, from the stored results
-pytest                       # verification tests of the key results (about 1 minute)
+pytest                       # verification tests of the key results (a few seconds)
 ```
 
 `run_all.py` runs the scripts in the order of the table above. The six-degree-of-freedom comparison (`s7_verify_6dof.py`) is the slowest step, at about 7 minutes.
@@ -60,6 +61,8 @@ pytest                       # verification tests of the key results (about 1 mi
 - the fit to the wind-tunnel data (sign of the stiffness for a wind along the axis, steepest slope);
 - the two-way vessel–pendulum coupling (rigid limit at low frequency, pendulum transfer function);
 - the post-critical equilibrium of the potential-flow model;
+- the sign of the gust-gradient moment against strip theory with frozen turbulence;
+- the synthesis of slow heading variations and the direction-dependent pendulum damping;
 - the stiffness of the two-rope reeving in the three-dimensional solution;
 - the series stiffness of the hook–payload connection against the two-mass model;
 - the couple produced by two tugger lines, and the lag and delay margins of the controller;
@@ -86,4 +89,4 @@ See `CHANGELOG.md`.
 
 ## Licence
 
-MIT, see `LICENSE`. If you use this code, please cite the paper and this repository (`CITATION.cff`). Archive of all versions: https://doi.org/10.5281/zenodo.24403652. Version 2.6.0 corresponds to the paper (earlier versions: 2.4.1 https://doi.org/10.5281/zenodo.24430467; 2.3.0 https://doi.org/10.5281/zenodo.24408864; 2.2.0 https://doi.org/10.5281/zenodo.24407988; 2.0.0 https://doi.org/10.5281/zenodo.24403653).
+MIT, see `LICENSE`. If you use this code, please cite the paper and this repository (`CITATION.cff`). Archive of all versions: https://doi.org/10.5281/zenodo.24403652. Version 2.7.0 corresponds to the paper (earlier versions: 2.4.1 https://doi.org/10.5281/zenodo.24430467; 2.3.0 https://doi.org/10.5281/zenodo.24408864; 2.2.0 https://doi.org/10.5281/zenodo.24407988; 2.0.0 https://doi.org/10.5281/zenodo.24403653).
