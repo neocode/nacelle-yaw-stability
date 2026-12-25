@@ -290,8 +290,16 @@ def test_stored_results_match_paper():
     sw = _load("s5d_swell.json")
     assert sw["decomposition"]["munk|hd=90.0"]["cross_share"] == pytest.approx(1.0, abs=0.05)
     assert sw["decomposition"]["munk|hd=120.0"]["interaction_share"] > 0.7
-    hn = _load("s5c_operability.json")["heading_noise"]
+    s5c = _load("s5c_operability.json")
+    hn = s5c["heading_noise"]
     assert hn["td|munk|sigma_h=0.05|fc=0.02"]["U_tol"] == pytest.approx(1.8, abs=0.05)
+    assert hn["td|munk|sigma_h=0.04|fc=0.02"]["P"][0] < 0.02          # light wind, below the threshold
+    base = s5c["spectral_limits"]["munk|TI=0.06"]["1.0"]
+    assert s5c["shedding"]["U_tol_spectral|munk|St=0.1|CM=0.01"] < 0.8 * base
+    assert s5c["admittance"]["U_tol_spectral|munk|zeta=0.01|TI=0.06"]["convective"] == pytest.approx(1.05 * base, rel=0.01)
+    ce = _load("s6b_tuggers.json")["closed_loop_exceedance"]
+    assert ce["munk|TI=0.06"]["U_tol"] == pytest.approx(15.4, abs=0.1)
+    assert ce["box|TI=0.06"]["U_tol"] == pytest.approx(20.2, abs=0.1)
     tl = _load("s6b_tuggers.json")["two_lines"]["mating|munk|U=12.0"]
     assert tl["lines"]["std"][0] == pytest.approx(tl["ideal"]["std"][0], rel=0.005)
     assert tl["lines"]["T_min_kN"] > 5.0

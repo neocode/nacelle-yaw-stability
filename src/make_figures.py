@@ -214,12 +214,6 @@ def fig5():
         a.plot(u, amp, color=INK2, lw=0.9, ls="--")
         for sgn in (1, -1):
             a.axhline(sgn * 1.0, color=INK2, lw=0.6, ls=":")
-        for lo, hi in ((30.0, 200.0), (-200.0, -30.0)):
-            a.axhspan(lo, hi, color=GRID, alpha=0.55, lw=0, zorder=0)
-        a.text(0.03, 0.985 if lab == "a" else 0.02,
-               "beyond the validity of the\ngeometric model (|ψ| > 30°)" if lab == "a" else
-               "beyond the validity of the geometric model (|ψ| > 30°)",
-               transform=a.transAxes, fontsize=7, color=INK2, va="top" if lab == "a" else "bottom")
         a.set_xlim(0, 1.6); a.set_ylim(*ylim)
         a.set_xlabel(r"$U/U_{div}$")
         a.set_title(title, fontsize=7.5, color=INK)
@@ -228,7 +222,7 @@ def fig5():
     ax[0].text(0.22, 18, r"linear amplification" "\n" r"$\psi_0/(1-U^2/U_{div}^2)$", fontsize=7,
                color=INK2)
     ax[0].annotate("", xy=(0.93, 10), xytext=(0.55, 17), arrowprops=dict(arrowstyle="->", color=INK2, lw=0.6))
-    ax[0].text(1.2, 76, r"$\cos\psi^*=(U_{div}/U)^2$", fontsize=7, color=C1)
+    ax[0].text(1.2, 76, r"$\cos\psi^\star=(U_{div}/U)^2$", fontsize=7, color=C1)
     al = np.array(s3["branches"]["box aligned | L=100"]["primary"], float)
     ax[1].plot(u, al, color=C3, lw=1.1, ls="-.")
     ax[1].annotate("wind along the axis, with rope torque:\ntwist reduced (weathervane)", xy=(0.45, 1.6),
@@ -239,8 +233,8 @@ def fig5():
                Line2D([], [], color=C2, marker="s", ls="none", ms=4, label=r"with rope torque, stable"),
                Line2D([], [], color=C2, marker="s", ls="none", ms=4, alpha=0.35, label="with rope torque, unstable"),
                Line2D([], [], color=INK2, ls=":", lw=0.8, label="mating tolerance (±1°)")]
-    fig.legend(handles=handles, loc="lower center", ncol=5, fontsize=7, bbox_to_anchor=(0.5, -0.04))
-    fig.tight_layout(rect=(0, 0.07, 1, 1), w_pad=1.0)
+    fig.legend(handles=handles, loc="lower center", ncol=3, fontsize=7, bbox_to_anchor=(0.5, -0.02))
+    fig.tight_layout(rect=(0, 0.12, 1, 1), w_pad=1.0)
     save(fig, "Fig6_equilibria")
     plt.close(fig)
 
@@ -378,8 +372,9 @@ def fig7():
                                       (120.0, "cross", "--", "s", "120°, transverse only"),
                                       (90.0, "all", ":", "^", "90°")):
             y = [sw[f"{mn}|hd={hd_}|Tp={T}"][key][0] for T in Tps]
-            a.plot(Tps, y, color=col, ls=ls, marker=mk, ms=3.6, mfc="white" if key == "cross" else col,
-                   lw=1.2, label=f"{nm}, {lab}")
+            e = [sw[f"{mn}|hd={hd_}|Tp={T}"][key][1] for T in Tps]
+            a.errorbar(Tps, y, yerr=e, color=col, ls=ls, marker=mk, ms=3.6, mfc="white" if key == "cross" else col,
+                       lw=1.2, elinewidth=0.6, capsize=1.5, label=f"{nm}, {lab}")
     for Tm, lab in ((18.6, "coupled roll–\npendulum mode"), (11.3, "pitch–\npendulum")):
         a.axvline(Tm, color=INK2, lw=0.6, ls=(0, (2, 2)))
         a.text(Tm + 0.25, 118, lab, fontsize=7, color=INK2, va="top")
@@ -389,34 +384,44 @@ def fig7():
     a.set_ylabel(r"change of $\sigma_\psi$ (%)")
     a.legend(fontsize=7, loc="upper center", ncol=2, bbox_to_anchor=(0.5, -0.17))
     panel_label(a, "e")
-    # (f) slow heading variations of the vessel: tolerance speed at mating
+    # (f) slow heading variations of the vessel: tolerance speed at mating versus the spectral
+    #     density of the heading at the yaw frequency (only this value matters for the resonance)
     a = ax[5]
+    import s5_dynamics as d_
     hn = R("s5c_operability")["heading_noise"]
     ex = R("s5c_operability")["exceedance"]
+    fpsi = cm.suspension(cm.L_mating).f_psi
+    Sdeg = lambda sh_, fc_: float(d_.heading_spectrum(fpsi, sh_, fc_) * np.degrees(1.0) ** 2)
     for k_, (mn, nm) in enumerate((("munk", "PF"), ("box", "SB"))):
         col = cm.SERIES[k_]
         for fc, ls in ((0.01, ":"), (0.02, "-"), (0.05, "--")):
             keys = sorted([k for k in hn if k.startswith(f"U_tol_spectral|{mn}|") and k.endswith(f"fc={fc}")],
                           key=lambda k: float(k.split("sigma_h=")[1].split("|")[0]))
-            sh = [float(k.split("sigma_h=")[1].split("|")[0]) for k in keys]
+            xs = [Sdeg(float(k.split("sigma_h=")[1].split("|")[0]), fc) for k in keys]
             # U_tol below the first grid speed (0.25 m/s) is not resolved: the curve ends there
             yv = [hn[k] if (hn[k] is not None and hn[k] > 0.25 + 1e-9) else np.nan for k in keys]
-            a.plot(sh, yv, color=col, ls=ls, lw=1.2, label=rf"{nm}, $f_c$ = {fc:g} Hz")
+            a.plot(xs, yv, color=col, ls=ls, lw=1.2, label=rf"{nm}, spectral, $f_c$ = {fc:g} Hz")
         Ut = ex[f"{mn}|TI=0.06"]["U_tol"]
-        pts = [(0.0, Ut["P|1.0|10%"], Ut["P|1.0|10%|range"])]
-        for sh_ in (0.02, 0.05):
-            r_ = hn[f"td|{mn}|sigma_h={sh_}|fc=0.02"]
-            pts.append((sh_, r_["U_tol"], r_["U_tol_range"]))
-        for x_, y_, rg in pts:
-            if y_ is None:
+        pts = [(0.0, Ut["P|1.0|10%"], Ut["P|1.0|10%|range"], False)]
+        for sh_ in (0.02, 0.04, 0.05):
+            key = f"td|{mn}|sigma_h={sh_}|fc=0.02"
+            if key not in hn:
                 continue
-            lo = y_ - rg[0] if rg[0] is not None else 0.0
-            hi = rg[1] - y_ if rg[1] is not None else 0.0
-            a.errorbar([x_], [y_], yerr=[[lo], [hi]], color=col, marker="D", ms=4.0, mfc="white", mew=1.0,
-                       capsize=2, lw=0.9, ls="none")
-    a.plot([], [], ls="none", marker="D", ms=4.0, mfc="white", color=INK2, label="time domain")
-    a.set_xlim(-0.002, 0.072); a.set_ylim(0, 7)
-    a.set_xlabel(r"standard deviation of the vessel heading $\sigma_h$ (deg)")
+            r_ = hn[key]
+            censored = r_["P"][0] >= 0.10 - r_["hw"][0]      # not resolved at the lowest wind speed
+            pts.append((Sdeg(sh_, 0.02), r_["U_tol"], r_["U_tol_range"], censored))
+        for x_, y_, rg, cen in pts:
+            if y_ is None:
+                y_ = 0.0
+            lo = y_ - (rg[0] if rg[0] is not None else 0.0)
+            hi = (rg[1] if rg[1] is not None else y_) - y_
+            if cen:
+                lo = y_
+            a.errorbar([x_ + (k_ - 0.5) * 0.0005], [y_], yerr=[[lo], [hi]], color=col, marker="D", ms=4.0,
+                       mfc="white", mew=1.0, capsize=2, lw=0.9, ls="none")
+    a.plot([], [], ls="none", marker="D", ms=4.0, mfc="white", color=INK2, label=r"time domain, $f_c$ = 0.02 Hz")
+    a.set_xlim(-0.0005, 0.025); a.set_ylim(0, 7)
+    a.set_xlabel(r"heading spectral density at the yaw frequency $S_h(f_\psi)$ (deg$^2$/Hz)")
     a.set_ylabel(r"$U_{tol}$ at mating (m/s)")
     a.legend(fontsize=7, loc="upper center", ncol=2, bbox_to_anchor=(0.5, -0.17))
     panel_label(a, "f")
@@ -437,17 +442,15 @@ def fig6():
         for k_, zeta in enumerate(cm.zeta_values):
             r = resp[f"mating|{mname}|TI=0.06|zeta={zeta}"]
             c = np.array(r["curve"])
-            a.plot(c[:, 0], c[:, 1], color=cm.SERIES[k_], ls=cm.LS[k_], lw=1.3,
-                   label=rf"$\zeta_s$ = {zeta}, $z$ > 60 m")
+            a.plot(c[:, 0], c[:, 1], color=cm.SERIES[k_], ls=cm.LS[k_], lw=1.3)
             for p in r["points"]:
                 a.errorbar(p["u"], p["std"][0], yerr=p["std"][1], color=cm.SERIES[k_], marker=cm.MK[k_],
                            ms=3.8, mfc="white", mew=0.9, capsize=1.8, lw=0.8, ls="none")
             if k_ == 1:
-                a.plot(c[:, 0], c[:, 2], color=INK2, lw=0.9, ls=":", label="quasi-static part")
+                a.plot(c[:, 0], c[:, 2], color=INK2, lw=0.9, ls=":")
         rl = resp[f"liftoff|{mname}|TI=0.06|zeta=0.01"]
         cl = np.array(rl["curve"])
-        a.plot(cl[:, 0], cl[:, 1], color=INK, lw=0.9, ls=(0, (5, 1, 1, 1)),
-               label=rf"$\zeta_s$ = 0.01, lift-off ($z$ = 13 m)")
+        a.plot(cl[:, 0], cl[:, 1], color=INK, lw=0.9, ls=(0, (5, 1, 1, 1)))
         for key, mk in (("long", "x"), ("liftoff", "+")):
             for p in resp[f"{key}|{mname}|TI=0.06|zeta=0.01"]["points"]:
                 a.plot(p["u"], p["std"][0], marker=mk, color=INK, ms=4.5, ls="none", mew=0.9)
@@ -459,8 +462,13 @@ def fig6():
         a.set_title(title, fontsize=7.0, loc="right")
         panel_label(a, lab)
     ax[0].set_ylabel(r"yaw standard deviation $\sigma_\psi$ (deg)")
-    ax[0].legend(loc="lower right", fontsize=7)
-    hh = [Line2D([], [], marker="o", color=INK2, mfc="white", ls="none", label=rf"time domain, $L$ = {cm.L_mating:.0f} m"),
+    ha = [Line2D([], [], color=cm.SERIES[k_], ls=cm.LS[k_], lw=1.3, marker=cm.MK[k_], ms=3.8, mfc="white",
+                 mew=0.9, label=rf"$\zeta_s$ = {zeta}, $z$ > 60 m") for k_, zeta in enumerate(cm.zeta_values)]
+    ha += [Line2D([], [], color=INK2, lw=0.9, ls=":", label="quasi-static part"),
+           Line2D([], [], color=INK, lw=0.9, ls=(0, (5, 1, 1, 1)), label=rf"$\zeta_s$ = 0.01, lift-off ($z$ = 13 m)")]
+    ax[0].legend(handles=ha, loc="lower right", fontsize=7)
+    hh = [Line2D([], [], marker="o", color=INK2, mfc="white", ls="none",
+                 label=rf"time domain, $L$ = {cm.L_mating:.0f} m (marker of $\zeta_s$)"),
           Line2D([], [], marker="x", color=INK, ls="none", label=r"time domain, $L$ = 100 m"),
           Line2D([], [], marker="+", color=INK, ls="none", label=r"time domain, $L$ = 150 m")]
     ax[1].legend(handles=hh, loc="lower right", fontsize=7)

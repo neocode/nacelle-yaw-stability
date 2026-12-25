@@ -8,6 +8,10 @@ robustness to actuator lag and measurement delay.
     PD law is produced by the tension difference.  Compared with the ideal couple.
 (2) The same lines with a common-mode (tension-sum) damping of the transverse sway.
 (3) Critical first-order actuator lag and pure-delay margin versus the gains.
+(4)-(6) Integral action, passive radial lines, swell with damped sway.
+(7) Closed-loop exceedance probability of the 1 deg tolerance in 20-min windows (time
+    domain, same conditions as the open-loop operability of Section 5.2).
+(8) Contribution of the proportional and derivative terms to the closed-loop response.
 """
 import json
 import time
@@ -18,6 +22,22 @@ from aero_models import Munk, U_div, qASL
 from s3_statics import z_payload
 
 KI = 6.7e4      # N m/(rad s): integral gain, integral time k_p/k_i = 30 s
+WINDOW, N_WIN = 1200.0, 20
+
+
+def _prob(stats, tol=1.0):
+    """Mean and 95 % half-width over seeds of the fraction of windows with max|psi| > tol."""
+    from scipy.stats import t as tdist
+    p = np.array([np.mean(np.array(s_["win_max"]) > tol) for s_ in stats])
+    return float(p.mean()), float(tdist.ppf(0.975, len(p) - 1) * p.std(ddof=1) / np.sqrt(len(p)))
+
+
+def _crossing(U, P, level):
+    U, P = np.asarray(U), np.asarray(P)
+    if not np.any(P >= level):
+        return None
+    i = int(np.argmax(P >= level))
+    return float(U[0]) if i == 0 else float(np.interp(level, [P[i - 1], P[i]], [U[i - 1], U[i]]))
 
 
 def tau_crit(k, I, c, kp, kd, Ka, ki=0.0):
@@ -231,6 +251,36 @@ def run(seeds=range(10)):
                 sw[key] = dict(diff_pct=d.paired(base, st), sway_rel=d.summarize(st, "sway_rel_std"),
                                damping_force_std_kN=float(force / 1e3))
     out["swell_damped_sway"] = sw
+
+    # (7) closed-loop exceedance probability (PD, nominal gains; wind only, rigid connection) --
+    ce = {}
+    grids = {("munk", 0.06): np.arange(10.0, 22.01, 1.0), ("box", 0.06): np.arange(12.0, 26.01, 1.0),
+             ("munk", 0.12): np.arange(6.0, 16.01, 1.0), ("box", 0.12): np.arange(8.0, 19.01, 1.0)}
+    for (mn, TI), Ug_ in grids.items():
+        m = models[mn]
+        Pm, Ph = [], []
+        for U in Ug_:
+            st = d.simulate(L, m, 0.01, U, TI, z, seeds, record=WINDOW * N_WIN, windows=WINDOW, control=True)
+            pm, ph = _prob(st)
+            Pm.append(pm); Ph.append(ph)
+        Pm, Ph = np.array(Pm), np.array(Ph)
+        ce[f"{mn}|TI={TI}"] = dict(U=Ug_.tolist(), P=Pm.tolist(), hw=Ph.tolist(), U_tol=_crossing(Ug_, Pm, 0.10),
+                                   U_tol_range=[_crossing(Ug_, Pm + Ph, 0.10), _crossing(Ug_, np.maximum(Pm - Ph, 0), 0.10)],
+                                   U_50=_crossing(Ug_, Pm, 0.50))
+        print("closed-loop exceedance", mn, TI, ce[f"{mn}|TI={TI}"]["U_tol"], round(time.time() - t0))
+    out["closed_loop_exceedance"] = ce
+
+    # (8) proportional versus derivative term (spectral, mating) ----------------------------
+    cs = {}
+    for mn, m in models.items():
+        for U in (8.0, 12.0, 16.0):
+            for tag, kp, kd in (("open", 0.0, 0.0), ("kd_only", 0.0, cm.k_d_nom), ("kp_only", cm.k_p_nom, 0.0),
+                                ("both", cm.k_p_nom, cm.k_d_nom)):
+                ctrl = kp > 0 or kd > 0
+                cs[f"{mn}|U={U}|{tag}"] = float(np.degrees(d.spectral(L, m, 0.01, U, 0.06, z, control=ctrl,
+                                                                         kp=kp, kd=kd)["sigma"]))
+    out["control_split"] = cs
+    print("control split", {k: round(v, 3) for k, v in cs.items()})
     print("swell damped sway", {k: (round(v["diff_pct"][0]), round(v["sway_rel"][0], 2),
                                    round(v["damping_force_std_kN"])) for k, v in sw.items()})
     out["wall_s"] = time.time() - t0

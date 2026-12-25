@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.8.0 (2026-12-25)
+
+### Added
+- Vortex shedding as a narrow-band yaw moment at the shedding frequency (`spectral(..., shedding=...)`) and its effect on the tolerance speed (`s5c_operability.py`).
+- Convective gust admittance of a slender body (`admittance="convective"`) next to the attached-flow (Liepmann) admittance; negative aerodynamic damping of the box as a sensitivity case.
+- Slow heading variations down to light wind (0.5 m/s) and for a heading standard deviation of 0.04 deg in the time domain.
+- Closed-loop exceedance probability of the tolerance in 20-min windows (time domain, same conditions as the open loop) and the contributions of the proportional and derivative terms (`s6b_tuggers.py`).
+- Tests of these additions against the stored results.
+
+### Changed
+- Fig. 6 without the 30-deg validity shading at L = 100 m (the fleet-angle limit is not reached there) and narrower; Fig. 7 legend shows the marker of each damping ratio; Fig. 8(e) with confidence intervals and Fig. 8(f) against the heading spectral density at the yaw frequency.
+- README: table of scripts and run times.
+
 ## 2.7.0 (2026-12-25)
 
 ### Fixed

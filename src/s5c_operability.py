@@ -14,7 +14,8 @@ Section 5.2: operability of the open-loop yaw at mating.
     the falls (path (a) of Section 5.3): yaw caused by them alone (spectral, open and
     closed loop), spectral tolerance speed, and exceedance probability in the time domain.
 (7) Reduced frequency at the tolerance speeds, and the tolerance speed with an
-    attached-flow admittance of the gust forcing (sensitivity).
+    attached-flow or a convective admittance of the gust forcing (sensitivity).
+(8) Vortex shedding: narrow-band yaw moment at f_s = St U / D (sensitivity).
 """
 import json
 import time
@@ -182,11 +183,16 @@ def run(seeds=range(10)):
     ad = {}
     for U in (8.0, 12.0):
         a = d.spectral(L, models["box"], 0.01, U, 0.06, z)
-        for fac in (0.0, 0.5, 2.0):
+        for fac in (-1.0, -0.5, 0.0, 0.5, 2.0):
             b = d.spectral(L, models["box"], 0.01, U, 0.06, z, ca_factor=fac)
             ad[f"U={U}|ca x{fac}"] = float(b["sigma"] / a["sigma"])
         ad[f"U={U}|zeta_aero"] = float(d.params_vector(L, models["box"], 0.0, U)[3] /
                                       (2 * np.sqrt(cm.suspension(L).k_psi * cm.I_zz)))
+    # tolerance speed of the box with a scaled (also negative) aerodynamic damping
+    for fac in (-1.0, -0.5, 1.0, 2.0):
+        ad[f"U_tol_spectral|ca x{fac}"] = first_crossing(
+            lambda U: np.degrees(d.spectral(L, models["box"], 0.01, U, 0.06, z, ca_factor=fac)["expected_max"]),
+            np.arange(1.0, 20.0, 0.05))
     out["aero_damping_box"] = ad
     print("aero damping", ad)
 
@@ -223,8 +229,11 @@ def run(seeds=range(10)):
                     lambda U: np.degrees(d.spectral(L, m, 0.01, U, 0.06, z, heading=(sh, fc) if sh else None)
                                          ["expected_max"]), Ug_h)
     for mn, m in models.items():
-        for sh in (0.02, 0.05):
-            Us = np.arange(1.5, 7.01, 0.5) if mn == "munk" else np.arange(2.0, 8.01, 0.5)
+        for sh in (0.02, 0.04, 0.05):
+            if sh == 0.02:
+                Us = np.arange(1.5, 7.01, 0.5) if mn == "munk" else np.arange(2.0, 8.01, 0.5)
+            else:      # down to light wind: the exceedance may not vanish without wind
+                Us = np.arange(0.5, 7.01, 0.5) if mn == "munk" else np.arange(0.5, 8.01, 0.5)
             Pm, Ph = [], []
             for U in Us:
                 st = d.simulate(L, m, 0.01, U, 0.06, z, seeds, record=WINDOW * N_WIN, windows=WINDOW,
@@ -252,7 +261,7 @@ def run(seeds=range(10)):
         for zeta in (0.002, 0.01, 0.05):
             for TI in cm.TI_values:
                 lim = {}
-                for tag, admit in (("quasi_steady", None), ("liepmann", "liepmann")):
+                for tag, admit in (("quasi_steady", None), ("liepmann", "liepmann"), ("convective", "convective")):
                     lim[tag] = first_crossing(
                         lambda U: np.degrees(d.spectral(L, m, zeta, U, TI, z, admittance=admit)["expected_max"]),
                         Ug)
@@ -263,6 +272,25 @@ def run(seeds=range(10)):
             adm[f"sigma_ratio|{mn}|U={U}"] = float(b["sigma"] / a["sigma"])
     out["admittance"] = adm
     print("admittance", json.dumps({k: v for k, v in adm.items() if k != "k_red_at_U_tol"}, indent=0))
+
+    # (8) vortex shedding: narrow-band yaw moment at the shedding frequency -----------------
+    # D: width of the payload across the mean wind (wind along the axis for PF, 20.4 deg off
+    # the axis for SB); Gaussian band of relative width 0.15
+    sh = {}
+    th = abs(models["box"].theta0)
+    widths = {"munk": cm.W_n, "box": cm.W_n * np.cos(th) + cm.L_n * np.sin(th)}
+    s = cm.suspension(L)
+    for mn, m in models.items():
+        D = widths[mn]
+        sh[f"D|{mn}"] = float(D)
+        for St in (0.08, 0.10, 0.13):
+            sh[f"U_lock|{mn}|St={St}"] = float(s.f_psi * D / St)
+            for CMp in (0.002, 0.005, 0.01):
+                sh[f"U_tol_spectral|{mn}|St={St}|CM={CMp}"] = first_crossing(
+                    lambda U: np.degrees(d.spectral(L, m, 0.01, U, 0.06, z, shedding=(St, CMp, D, 0.15))
+                                         ["expected_max"]), np.arange(0.5, 20.0, 0.05))
+    out["shedding"] = sh
+    print("shedding", json.dumps(sh, indent=0))
     out["wall_s"] = time.time() - t0
     with open(f"{cm.RES}/s5c_operability.json", "w") as fh:
         json.dump(out, fh, indent=1)

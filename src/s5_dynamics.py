@@ -332,16 +332,20 @@ def static_equilibrium(P, U):
 # ------------------------------------------------------------ spectral model
 def spectral(L, model, zeta_s, U, TI, z, control=False, kp=cm.k_p_nom, kd=cm.k_d_nom,
              vessel=None, rope=True, f=None, aero_damping_munk=False, spectrum="kaimal",
-             ca_factor=1.0, ki=0.0, admittance=None, heading=None):
+             ca_factor=1.0, ki=0.0, admittance=None, heading=None, shedding=None):
     """Linearised yaw response spectrum and its decomposition.
     spectrum: 'kaimal' (IEC) or 'froya' (DNV-RP-C205 shape, same variances);
     ca_factor scales the aerodynamic yaw damping (sensitivity); ki: integral gain of the
     controller, which removes the mean yaw (the bias is then carried by the tugger lines);
     vessel: (f, S) one-sided spectrum of the vessel (upper-block) yaw [rad^2/Hz];
     heading: (sigma_deg, fc) slow heading variations of the vessel (heading_spectrum);
-    admittance: None (quasi-steady gust forcing) or 'liepmann', the attached-flow
-    admittance 1/(1 + 2 pi k) (Liepmann's approximation of the Sears function) with the
-    reduced frequency k = pi f L_n / U applied to the gust forcing (sensitivity)."""
+    admittance: None (quasi-steady gust forcing), 'liepmann', the squared attached-flow
+    admittance 1/(1 + 2 pi k) (Liepmann's approximation of the squared Sears function), or
+    'convective', cos^2(k), the average of a convected gust over the two ends of a slender
+    body; k = pi f L_n / U, applied to the gust forcing (sensitivity);
+    shedding: (St, C_M', D, B) narrow-band yaw moment of vortex shedding at f_s = St U / D
+    with the rms coefficient C_M' (normalised like c) and the Gaussian relative bandwidth B
+    (sensitivity)."""
     P = params_vector(L, model, zeta_s, U, bool(control), kp, kd, rope, aero_damping_munk=aero_damping_munk)
     k, I, c_s, c_a = P[0], P[1], P[2], P[3] * ca_factor
     psib = 0.0 if (control and ki > 0) else static_equilibrium(P, U)
@@ -368,6 +372,12 @@ def spectral(L, model, zeta_s, U, TI, z, control=False, kp=cm.k_p_nom, kd=cm.k_d
     SF = ((Ka ** 2 + (w * c_a) ** 2) / U ** 2) * Sv + (2 * qasl * cval / U) ** 2 * Su
     if admittance == "liepmann":
         SF = SF / (1 + 2 * np.pi * (np.pi * f * cm.L_n / U))
+    elif admittance == "convective":
+        SF = SF * np.cos(np.pi * f * cm.L_n / U) ** 2
+    if shedding is not None:
+        St, CMp, Dsh, Bsh = shedding
+        fs = St * U / Dsh
+        SF = SF + (CMp * qasl) ** 2 / (np.sqrt(np.pi) * Bsh * fs) * np.exp(-((1 - f / fs) / Bsh) ** 2)
     out = dict(psib=psib, keff=keff, Ka=Ka, ctot=ctot, f=f)
     Spsi = np.abs(H) ** 2 * SF
     if heading is not None:
