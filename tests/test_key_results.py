@@ -303,3 +303,21 @@ def test_stored_results_match_paper():
     tl = _load("s6b_tuggers.json")["two_lines"]["mating|munk|U=12.0"]
     assert tl["lines"]["std"][0] == pytest.approx(tl["ideal"]["std"][0], rel=0.005)
     assert tl["lines"]["T_min_kN"] > 5.0
+
+
+def test_direction_and_lag_delay():
+    d = _load("s5e_direction.json")
+    td = d["direction_td"]
+    assert td["munk|theta=-45"]["U_tol"] == pytest.approx(3.1, abs=0.1)
+    assert td["box|theta=0"]["U_tol"] == pytest.approx(5.2, abs=0.1)
+    trimmed = [v["U_tol_trimmed"] for k, v in td.items() if k.startswith("munk")]
+    assert max(trimmed) - min(trimmed) < 0.2                      # PF: direction acts through the static yaw
+    ld = d["lag_delay"]
+    assert ld["baseline|tau=0.0|T=0.0|munk|TI=0.06"]["U_tol_spectral"] == pytest.approx(16.9, abs=0.1)
+    assert ld["baseline|tau=1.0|T=1.0|munk|TI=0.06"]["U_tol_spectral"] == pytest.approx(11.0, abs=0.1)
+    assert ld["baseline|tau=2.0|T=0.5|munk|TI=0.06"]["U_tol_spectral"] is None   # unstable
+    assert ld["kp1e6_kd6e6|tau=2.0|T=0.5|munk|TI=0.06"]["U_tol_spectral"] == pytest.approx(12.0, abs=0.1)
+    hs = d["heading_shape"]
+    assert hs["sigma_h=0.06|fc=0.005|second_order"]["S_fpsi_deg2Hz"] < 0.05 * hs["sigma_h=0.06|fc=0.005|first_order"]["S_fpsi_deg2Hz"]
+    sh = _load("s5c_operability.json")["shedding"]
+    assert sh["U_tol_spectral|munk|St=0.3|CM=0.01"] == pytest.approx(4.6, abs=0.05)

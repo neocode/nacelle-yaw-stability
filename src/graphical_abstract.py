@@ -19,6 +19,7 @@ s3 = json.load(open(f"{cm.RES}/s3_statics.json"))
 cb = json.load(open(f"{cm.RES}/s3b_connection.json"))
 ex = json.load(open(f"{cm.RES}/s5c_operability.json"))["exceedance"]
 U_tol = [ex[f"{m}|TI=0.06"]["U_tol"]["P|1.0|10%"] for m in ("munk", "box")]
+U_low = json.load(open(f"{cm.RES}/s5c_operability.json"))["U_tol_damping"]["munk|zeta=0.002|TI=0.06"]["U_tol"]
 al = s3["along_lift"]
 L = np.array(al["L"])
 z = np.array(al["z_payload"])
@@ -63,7 +64,7 @@ a.text(0.66, 0.985, r"$U_{div}=\sqrt{2Wr_{eq}^2/(\rho A_s L_n c' L)}$", transfor
        ha="center", va="top", fontsize=11.5)
 a.legend(loc="upper right", bbox_to_anchor=(1.0, 0.80), fontsize=FS_GA, handlelength=2.0, borderpad=0.2,
          labelspacing=0.25, framealpha=0.9)
-a.set_title(f"open loop at mating: 1° tolerance lost at {U_tol[0]:.1f}–{U_tol[1]:.1f} m/s",
+a.set_title(f"open loop at mating: 1° tolerance lost at {U_low:.1f}–{U_tol[1]:.1f} m/s",
             fontsize=FS_GA, pad=5, loc="right")
 save(fig, "GraphicalAbstract")
-print("ok", U_tol)
+print("ok", U_low, U_tol)

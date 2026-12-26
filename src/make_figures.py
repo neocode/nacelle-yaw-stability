@@ -421,7 +421,7 @@ def fig7():
                        mfc="white", mew=1.0, capsize=2, lw=0.9, ls="none")
     a.plot([], [], ls="none", marker="D", ms=4.0, mfc="white", color=INK2, label=r"time domain, $f_c$ = 0.02 Hz")
     a.set_xlim(-0.0005, 0.025); a.set_ylim(0, 7)
-    a.set_xlabel(r"heading spectral density at the yaw frequency $S_h(f_\psi)$ (deg$^2$/Hz)")
+    a.set_xlabel(r"heading spectral density $S_h(f_\psi)$ (deg$^2$/Hz)")
     a.set_ylabel(r"$U_{tol}$ at mating (m/s)")
     a.legend(fontsize=7, loc="upper center", ncol=2, bbox_to_anchor=(0.5, -0.17))
     panel_label(a, "f")

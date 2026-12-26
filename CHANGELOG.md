@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.9.0 (2026-12-26)
+
+### Added
+- `s5e_direction.py`: tolerance speed at mating versus the mean wind direction relative to the payload axis (time domain, with and without the static yaw; spectral sweep); spectral closed-loop limit with a first-order actuator lag and a pure delay acting together, with a stability check of the loop (Padé approximation of the delay); heading-induced yaw for first- and second-order heading spectra.
+- `spectral(..., lag=..., delay=...)`: closed-loop receptance with actuator lag and delay.
+- Vortex shedding for Strouhal numbers 0.2 and 0.3 (`s5c_operability.py`).
+- Tests of these additions against the stored results.
+
+### Changed
+- Fig. 8(f): shorter axis label; graphical abstract: tolerance range for 0.2–1 % structural damping.
+
 ## 2.8.0 (2026-12-25)
 
 ### Added

@@ -332,7 +332,7 @@ def static_equilibrium(P, U):
 # ------------------------------------------------------------ spectral model
 def spectral(L, model, zeta_s, U, TI, z, control=False, kp=cm.k_p_nom, kd=cm.k_d_nom,
              vessel=None, rope=True, f=None, aero_damping_munk=False, spectrum="kaimal",
-             ca_factor=1.0, ki=0.0, admittance=None, heading=None, shedding=None):
+             ca_factor=1.0, ki=0.0, admittance=None, heading=None, shedding=None, lag=0.0, delay=0.0):
     """Linearised yaw response spectrum and its decomposition.
     spectrum: 'kaimal' (IEC) or 'froya' (DNV-RP-C205 shape, same variances);
     ca_factor scales the aerodynamic yaw damping (sensitivity); ki: integral gain of the
@@ -345,7 +345,8 @@ def spectral(L, model, zeta_s, U, TI, z, control=False, kp=cm.k_p_nom, kd=cm.k_d
     body; k = pi f L_n / U, applied to the gust forcing (sensitivity);
     shedding: (St, C_M', D, B) narrow-band yaw moment of vortex shedding at f_s = St U / D
     with the rms coefficient C_M' (normalised like c) and the Gaussian relative bandwidth B
-    (sensitivity)."""
+    (sensitivity);
+    lag, delay: first-order actuator lag and pure delay of the controller [s]."""
     P = params_vector(L, model, zeta_s, U, bool(control), kp, kd, rope, aero_damping_munk=aero_damping_munk)
     k, I, c_s, c_a = P[0], P[1], P[2], P[3] * ca_factor
     psib = 0.0 if (control and ki > 0) else static_equilibrium(P, U)
@@ -359,7 +360,12 @@ def spectral(L, model, zeta_s, U, TI, z, control=False, kp=cm.k_p_nom, kd=cm.k_d
     if f is None:
         f = np.logspace(-4, 0.3, 6000)
     w = 2 * np.pi * f
-    H = 1.0 / (keff - I * w ** 2 + 1j * ctot * w - 1j * (ki if control else 0.0) / w)
+    if control and (lag > 0 or delay > 0):
+        # controller acts through a first-order lag and a pure delay
+        Cw = (kp + 1j * w * kd - 1j * ki / w) * np.exp(-1j * w * delay) / (1 + 1j * w * lag)
+        H = 1.0 / (keff - kp - I * w ** 2 + 1j * (ctot - kd) * w + Cw)
+    else:
+        H = 1.0 / (keff - I * w ** 2 + 1j * ctot * w - 1j * (ki if control else 0.0) / w)
     lam = cm.Lambda1(z)
     if spectrum == "froya":
         Su = froya(f, TI * U, U, z)

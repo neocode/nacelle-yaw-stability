@@ -3850,6 +3850,14 @@
   "U_tol_spectral|munk|St=0.13|CM=0.002": 4.624840611878729,
   "U_tol_spectral|munk|St=0.13|CM=0.005": 4.621333866311182,
   "U_tol_spectral|munk|St=0.13|CM=0.01": 4.6083900370295385,
+  "U_lock|munk|St=0.2": 1.913803507186866,
+  "U_tol_spectral|munk|St=0.2|CM=0.002": 4.625461742318588,
+  "U_tol_spectral|munk|St=0.2|CM=0.005": 4.625245650040332,
+  "U_tol_spectral|munk|St=0.2|CM=0.01": 4.624474071697485,
+  "U_lock|munk|St=0.3": 1.2758690047912442,
+  "U_tol_spectral|munk|St=0.3|CM=0.002": 4.6254932258218835,
+  "U_tol_spectral|munk|St=0.3|CM=0.005": 4.6254424129936575,
+  "U_tol_spectral|munk|St=0.3|CM=0.01": 4.625260996348761,
   "D|box": 16.338437910107906,
   "U_lock|box|St=0.08": 7.81713994357984,
   "U_tol_spectral|box|St=0.08|CM=0.002": 5.898785152064438,
@@ -3862,7 +3870,15 @@
   "U_lock|box|St=0.13": 4.810547657587594,
   "U_tol_spectral|box|St=0.13|CM=0.002": 5.844169265988616,
   "U_tol_spectral|box|St=0.13|CM=0.005": 4.5860926693462645,
-  "U_tol_spectral|box|St=0.13|CM=0.01": 4.124599620724726
+  "U_tol_spectral|box|St=0.13|CM=0.01": 4.124599620724726,
+  "U_lock|box|St=0.2": 3.1268559774319358,
+  "U_tol_spectral|box|St=0.2|CM=0.002": 5.923911181220364,
+  "U_tol_spectral|box|St=0.2|CM=0.005": 5.921248114200452,
+  "U_tol_spectral|box|St=0.2|CM=0.01": 5.911696637415291,
+  "U_lock|box|St=0.3": 2.084570651621291,
+  "U_tol_spectral|box|St=0.3|CM=0.002": 5.924333637307969,
+  "U_tol_spectral|box|St=0.3|CM=0.005": 5.923891515479558,
+  "U_tol_spectral|box|St=0.3|CM=0.01": 5.922314028747972
  },
- "wall_s": 1079.5454142093658
+ "wall_s": 1328.6873378753662
 }

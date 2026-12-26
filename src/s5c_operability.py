@@ -283,7 +283,7 @@ def run(seeds=range(10)):
     for mn, m in models.items():
         D = widths[mn]
         sh[f"D|{mn}"] = float(D)
-        for St in (0.08, 0.10, 0.13):
+        for St in (0.08, 0.10, 0.13, 0.2, 0.3):
             sh[f"U_lock|{mn}|St={St}"] = float(s.f_psi * D / St)
             for CMp in (0.002, 0.005, 0.01):
                 sh[f"U_tol_spectral|{mn}|St={St}|CM={CMp}"] = first_crossing(
