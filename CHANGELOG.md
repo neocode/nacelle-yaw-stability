@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.9.1 (2026-12-27)
+
+### Changed
+- Graphical abstract: tolerance range over damping, turbulence and wind direction (2.4–9.1 m/s), read from the stored results.
+
 ## 2.9.0 (2026-12-26)
 
 ### Added
